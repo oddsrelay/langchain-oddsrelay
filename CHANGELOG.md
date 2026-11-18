@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 (2026-11-18)
 
 - `oddsrelay_event_odds` takes `in_play`, so an agent can read an event that is in play.
 - Regions: the `region` argument's description says what a call without one reads, and that the matched boards are

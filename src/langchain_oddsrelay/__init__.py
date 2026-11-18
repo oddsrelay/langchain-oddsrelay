@@ -16,7 +16,7 @@ from langchain_core.utils import secret_from_env
 from oddsrelay import APIError, OddsRelay, OddsRelayError, QuoteTooHigh, Result
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 __all__ = [
     "OddsRelayBookmakers",
     "OddsRelayEventOdds",
