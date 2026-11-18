@@ -2,7 +2,8 @@
 
 LangChain tools for the OddsRelay API, built on the [`oddsrelay`](https://pypi.org/project/oddsrelay/) Python client.
 They give an agent read access to matched boards, one event's prices, and the sport, event and bookmaker keys behind
-them. Nothing writes. Every call that spends tokens is priced first and refused above a cap you set in code, and the
+them: UK and Irish bookmakers matched to exchange lay prices, and events and prices from the bookmakers of the UK &
+Ireland and more regions. Nothing writes. Every call that spends tokens is priced first and refused above a cap you set in code, and the
 refusal tells the agent the price.
 
 This package is made by the OddsRelay team, who run the API it reads. API docs: https://oddsrelay.io/docs
@@ -94,6 +95,24 @@ print(odds.invoke({"type": "each-way", "sport": "horse_racing", "bookmakers": ["
 page = json.loads(events.invoke({"sport": "tennis", "limit": 5}))  # event ids for one sport
 print(event_odds.invoke({"id": page["events"][0]["id"], "markets": ["h2h"]}))
 ```
+
+## Regions
+
+`oddsrelay_sports`, `oddsrelay_events` and `oddsrelay_event_odds` take `region`, one code a call, such as `uk` or
+`us`:
+
+```python
+page = json.loads(events.invoke({"sport": "basketball", "region": "us", "limit": 5}))
+print(event_odds.invoke({"id": page["events"][0]["id"], "region": "us", "in_play": "include"}))
+```
+
+- `in_play` set to `include` also reads an event that is in play; left out, such an event is not found.
+- The matched boards and the exchanges are served for `uk` only. `oddsrelay_odds` asked for another region comes back
+  as a tool error with the code `product_not_in_region`.
+- With `region` left out the API reads `uk` when that is your account's home region. With another home region the
+  tool error's code is `region_required`, and its message names a region the key reads, so the agent can call again.
+- These tools read one region a call and do not read the whole raw board or historical odds: for those, use the
+  [`oddsrelay`](https://pypi.org/project/oddsrelay/) client.
 
 ## The token cap
 

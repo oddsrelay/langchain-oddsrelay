@@ -56,7 +56,11 @@ def _limit(rows: str, default: int) -> Any:
     return Field(default=default, ge=1, le=100, description=f"Most {rows} to return; a note counts the rest")
 
 
-_REGION = "Region code. Left out, the API uses uk."
+_REGION = (
+    "One region code, such as uk or us. Left out, the API reads uk, or answers region_required when the "
+    "account's home region is another: then pass it."
+)
+_UK_ONLY = "Region code. The matched boards are served for uk only, so leave it out or pass uk."
 _CURSOR = "next_cursor from the previous reply, with the same other arguments"
 _FROM = "Earliest start time, ISO 8601"
 _TO = "Latest start time, ISO 8601"
@@ -176,7 +180,7 @@ class _OddsInput(BaseModel):
     )
     commence_from: str | None = Field(default=None, description=_FROM)
     commence_to: str | None = Field(default=None, description=_TO)
-    region: Key | None = Field(default=None, description=_REGION)
+    region: Key | None = Field(default=None, description=_UK_ONLY)
     limit: int = _limit("events", 10)
 
 
@@ -186,7 +190,8 @@ class OddsRelayOdds(_SpendingTool):
     name: str = "oddsrelay_odds"
     description: str = (
         "Reads a matched board for one sport at the bookmakers you name: bookmaker back prices beside exchange lay "
-        "prices, or on dutching, sets of back prices covering every outcome of an event. Spends tokens: priced "
+        "prices, or on dutching, sets of back prices covering every outcome of an event. UK and Irish bookmakers "
+        "only (region uk); for a bookmaker of another region use oddsrelay_event_odds. Spends tokens: priced "
         "first, and refused when the price is above this tool's cap."
     )
     args_schema: type[BaseModel] = _OddsInput
@@ -217,6 +222,9 @@ class _EventOddsInput(BaseModel):
     )
     markets: list[Key] | None = Field(default=None, max_length=20, description="Only these market keys, such as h2h")
     region: Key | None = Field(default=None, description=_REGION)
+    in_play: Literal["exclude", "include", "only"] | None = Field(
+        default=None, description="include to read an event that is in play; left out, such an event is not found"
+    )
     limit: int = _limit("bookmakers", 10)
 
 
@@ -233,7 +241,7 @@ class OddsRelayEventOdds(_SpendingTool):
     narrow: ClassVar[str] = "An event is priced whole: naming fewer bookmakers or markets does not lower its price."
 
     def _read(self, client: OddsRelay, a: _EventOddsInput) -> dict:
-        res = client.event(a.id, max_tokens=self.max_tokens, region=a.region)
+        res = client.event(a.id, max_tokens=self.max_tokens, region=a.region, in_play=a.in_play)
         # The route takes no bookmaker or market filter, so the reply is narrowed here: the cost stays the event's.
         books = [
             {**b, "markets": [m for m in b["markets"] if m["key"] in a.markets]} if a.markets else b

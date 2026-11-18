@@ -164,6 +164,27 @@ def test_event_odds_leaves_out_venues_with_none_of_the_named_markets(opener):
     ]
 
 
+def test_event_odds_takes_a_region_and_in_play(opener):
+    body, status = call(OddsRelayEventOdds(api_key=KEY), {**EVENT, "region": "us", "in_play": "include"})
+    assert status == "success"
+    assert all((q(r)["region"], q(r)["inPlay"]) == ("us", "include") for r in opener.requests)  # the quote too
+
+
+@pytest.mark.parametrize(
+    "tool, args, status, name, code",
+    [
+        (OddsRelayOdds, {**ODDS, "region": "za"}, 403, "error-403.product_not_in_region.json", "product_not_in_region"),
+        (OddsRelayEvents, {"sport": "tennis"}, 400, "error-400.region_required.json", "region_required"),
+    ],
+)
+def test_a_region_refusal_reaches_the_model_with_its_code(opener, tool, args, status, name, code):
+    opener.route = lambda u: (status, fixture(name), {})
+    body, outcome = call(tool(api_key=KEY), args)
+    assert outcome == "error"
+    assert (body["error"], body["status"]) == (code, status)
+    assert "region" in body["message"].lower()
+
+
 def test_empty_filter_lists_mean_no_filter(opener):
     body, status = call(OddsRelayOdds(api_key=KEY), {**ODDS, "exchanges": [], "markets": []})
     assert status == "success"

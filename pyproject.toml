@@ -5,7 +5,7 @@ build-backend = "flit_core.buildapi"
 [project]
 name = "langchain-oddsrelay"
 version = "0.1.0"
-description = "LangChain tools for OddsRelay: bookmaker and exchange odds for the UK & Ireland, with a token cap on every call that spends tokens."
+description = "LangChain tools for OddsRelay: bookmaker odds for the UK & Ireland and 20 more regions, with UK exchange lay prices and a token cap on every call that spends tokens."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

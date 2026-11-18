@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `oddsrelay_event_odds` takes `in_play`, so an agent can read an event that is in play.
+- Regions: the `region` argument's description says what a call without one reads, and that the matched boards are
+  served for `uk` only; the `region_required` and `product_not_in_region` refusals reach the agent as tool errors with
+  their codes. README: a Regions section.
+
 ## 0.1.0 (2026-10-28)
 
 The first version, built on the `oddsrelay` client and the OddsRelay API's OpenAPI document `2026-07-08`.
