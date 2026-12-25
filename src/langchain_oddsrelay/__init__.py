@@ -8,6 +8,7 @@ max_tokens: a cap the developer sets where the tool is made, which the model can
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from typing import Annotated, Any, ClassVar, Literal
 
@@ -16,7 +17,7 @@ from langchain_core.utils import secret_from_env
 from oddsrelay import APIError, OddsRelay, OddsRelayError, QuoteTooHigh, Result
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 __all__ = [
     "OddsRelayBookmakers",
     "OddsRelayEventOdds",
@@ -102,24 +103,31 @@ class _SpendingTool(_OddsRelayTool):
 
 
 class _SportsInput(BaseModel):
+    search: str | None = Field(
+        default=None, description="A sport or words of a competition's name: football, premier league. Left out, the sports"
+    )
     region: Key | None = Field(default=None, description=_REGION)
-    cursor: str | None = Field(default=None, description=_CURSOR)
-    limit: int = _limit("sports", 50)
+    limit: int = _limit("competitions", 50)
 
 
 class OddsRelaySports(_OddsRelayTool):
-    """Sport and competition keys, a page at a time. Costs no tokens."""
+    """Sport keys, or the competitions a search finds. Costs no tokens."""
 
     name: str = "oddsrelay_sports"
     description: str = (
-        "Lists sport and competition keys (such as soccer or soccer_epl) for the sport argument of oddsrelay_odds "
-        "and oddsrelay_events. Costs no tokens. Paged: pass next_cursor back as cursor."
+        "Lists the sport keys, or with search the keys of a sport's competitions or of competitions by name, for the "
+        "sport argument of oddsrelay_odds and oddsrelay_events. Costs no tokens."
     )
     args_schema: type[BaseModel] = _SportsInput
 
     def _read(self, client: OddsRelay, a: _SportsInput) -> dict:
-        skip, api = _unpack(a.cursor)
-        return _page(client.sports(region=a.region, cursor=api).data, skip, api, a.limit, "sports")
+        rows, cursor = [], None
+        while True:  # the whole list, a few calls that cost nothing
+            body = client.sports(region=a.region, cursor=cursor).data
+            rows += body["data"]
+            cursor = body["meta"].get("next_cursor")
+            if not cursor:
+                return _find_sports(rows, a.search or "", a.limit)
 
 
 class _EventsInput(BaseModel):
@@ -149,8 +157,8 @@ class OddsRelayEvents(_OddsRelayTool):
         return _page(res.data, skip, api, a.limit, "events")
 
 
-class _NoInput(BaseModel):
-    pass
+class _BookmakersInput(BaseModel):
+    region: Key | None = Field(default=None, description=_REGION)
 
 
 class OddsRelayBookmakers(_OddsRelayTool):
@@ -160,17 +168,17 @@ class OddsRelayBookmakers(_OddsRelayTool):
     description: str = (
         "Lists the bookmaker and exchange keys that oddsrelay_odds and oddsrelay_event_odds take. Costs no tokens."
     )
-    args_schema: type[BaseModel] = _NoInput
+    args_schema: type[BaseModel] = _BookmakersInput
 
-    def _read(self, client: OddsRelay, a: _NoInput) -> dict:
-        return {"venues": client.bookmakers().data["data"]}
+    def _read(self, client: OddsRelay, a: _BookmakersInput) -> dict:
+        return {"venues": client.bookmakers(region=a.region).data["data"]}
 
 
 class _OddsInput(BaseModel):
     type: Literal["standard", "2up", "dutching", "each-way", "extra-place", "bog"] = Field(
         description="Which matched board: standard, unless the user asks for another"
     )
-    sport: Key = Field(description="Which sport: soccer, or a competition key from oddsrelay_sports such as soccer_epl")
+    sport: Key = Field(description="Which sport: soccer, or a competition key from oddsrelay_sports such as basketball_nba")
     bookmakers: list[Key] = Field(min_length=1, max_length=40, description="Bookmaker keys from oddsrelay_bookmakers")
     exchanges: list[Key] | None = Field(
         default=None, max_length=4, description="Exchange keys; left out, every exchange on the board"
@@ -181,7 +189,7 @@ class _OddsInput(BaseModel):
     commence_from: str | None = Field(default=None, description=_FROM)
     commence_to: str | None = Field(default=None, description=_TO)
     region: Key | None = Field(default=None, description=_UK_ONLY)
-    limit: int = _limit("events", 10)
+    limit: int = _limit("events", 100)
 
 
 class OddsRelayOdds(_SpendingTool):
@@ -222,10 +230,7 @@ class _EventOddsInput(BaseModel):
     )
     markets: list[Key] | None = Field(default=None, max_length=20, description="Only these market keys, such as h2h")
     region: Key | None = Field(default=None, description=_REGION)
-    in_play: Literal["exclude", "include", "only"] | None = Field(
-        default=None, description="include to read an event that is in play; left out, such an event is not found"
-    )
-    limit: int = _limit("bookmakers", 10)
+    limit: int = _limit("bookmakers", 100)
 
 
 class OddsRelayEventOdds(_SpendingTool):
@@ -233,24 +238,30 @@ class OddsRelayEventOdds(_SpendingTool):
 
     name: str = "oddsrelay_event_odds"
     description: str = (
-        "Reads one event's prices at each bookmaker and exchange carrying it, narrowed to the bookmakers and "
-        "markets you name. Needs a key that can read raw odds. Spends tokens: priced first, and refused when the "
-        "price is above this tool's cap."
+        "Reads one event's prices, in play or not, at each bookmaker and exchange carrying it. Naming the bookmakers "
+        "and markets you want lowers the price. Needs a key that can read raw odds. Spends tokens: priced first, and "
+        "refused when the price is above this tool's cap."
     )
     args_schema: type[BaseModel] = _EventOddsInput
-    narrow: ClassVar[str] = "An event is priced whole: naming fewer bookmakers or markets does not lower its price."
+    narrow: ClassVar[str] = "Naming fewer bookmakers or markets lowers the price."
 
     def _read(self, client: OddsRelay, a: _EventOddsInput) -> dict:
-        res = client.event(a.id, max_tokens=self.max_tokens, region=a.region, in_play=a.in_play)
-        # The route takes no bookmaker or market filter, so the reply is narrowed here: the cost stays the event's.
-        books = [
-            {**b, "markets": [m for m in b["markets"] if m["key"] in a.markets]} if a.markets else b
-            for b in res.data["bookmakers"]
-            if not a.bookmakers or b["key"] in a.bookmakers
-        ]
-        if a.markets:  # a venue with none of the named markets is left out, so it takes no place under limit
-            books = [b for b in books if b["markets"]]
-        return {**res.data, **_trim(books, a.limit, "bookmakers"), "tokens": _spent(res)}
+        # The raw board, asked for this one event: the event's own route takes no filter, so it charges for every bookmaker
+        # and market.
+        res = client.raw(
+            max_tokens=self.max_tokens,
+            event_ids=[a.id],
+            region=a.region,
+            bookmakers=a.bookmakers or None,  # an empty list means no filter, as left out does
+            markets=a.markets or None,
+            in_play="include",
+            limit=1,
+        )
+        if not res.data["data"]:
+            note = "Not on the board now, or without these bookmakers and markets."
+            return {"id": a.id, "bookmakers": [], "note": note, "tokens": _spent(res)}
+        event = res.data["data"][0]
+        return {**event, **_trim(event["bookmakers"], a.limit, "bookmakers"), "tokens": _spent(res)}
 
 
 class OddsRelayToolkit(BaseToolkit):
@@ -288,27 +299,45 @@ def _spent(res: Result) -> dict:
     return {"cost": res.tokens.cost, "remaining": res.tokens.remaining}
 
 
-def _fit(rows: list, limit: int) -> int:
-    """How many of the first `limit` rows fit in REPLY_BUDGET characters: at least one when there are any."""
-    n = size = 0
-    while n < min(limit, len(rows)):
-        size += len(_json(rows[n]))
-        if n > 0 and size > REPLY_BUDGET:
+def _fit(rows: list, limit: int, room: int = REPLY_BUDGET) -> int:
+    """How many of the first `limit` rows fit in `room` characters: at least one when there are any."""
+    n = 0
+    for row in rows[:limit]:
+        room -= len(_json(row))
+        if n > 0 and room < 0:
             break
         n += 1
     return n
 
 
 def _trim(rows: list, limit: int, noun: str) -> dict:
-    """The rows that fit, and a note counting the rest. Only the tools that spend tokens trim this way."""
-    n = _fit(rows, limit)
-    if n == len(rows):
-        return {noun: rows}
-    if n < limit:
-        why = ", to keep the reply short: narrow the filters"
-    else:
-        why = ": raise limit (up to 100) or narrow the filters"
-    return {noun: rows[:n], "more": f"{len(rows) - n} more {noun} not shown{why} (a new call, charged again)"}
+    """The rows that fit, and a note counting the rest. A row too long for the room left is passed over, so it never
+    hides the shorter ones after it. Only the tools that spend tokens trim this way."""
+    shown, room = [], REPLY_BUDGET
+    for row in rows:
+        if len(shown) < limit and (size := len(_json(row))) <= room:
+            shown.append(row)
+            room -= size
+    if rows and not shown:
+        shown = [_shorten(rows[0])]
+    if len(shown) == len(rows):
+        return {noun: shown}
+    why = ": raise limit (up to 100) or" if len(shown) == limit < 100 else ", to keep the reply short:"
+    more = f"{len(rows) - len(shown)} more {noun} not shown{why} narrow the filters (a new call, charged again)"
+    return {noun: shown, "more": more}
+
+
+def _shorten(row: dict, room: int = REPLY_BUDGET) -> dict:
+    """A row too long for a whole reply, with as many of its markets or outcomes as fit, and a count of the rest."""
+    part = next((name for name in ("markets", "outcomes", "back") if isinstance(row.get(name), list)), None)
+    if len(_json(row)) <= room or not part:
+        return row
+    room -= len(_json({**row, part: []}))
+    kept = _fit(row[part], len(row[part]), room)
+    out = {**row, part: [_shorten(each, room) for each in row[part][:kept]]}
+    if left := len(row[part]) - kept:
+        out["more"] = f"{left} more {part} not shown, to keep the reply short"
+    return out
 
 
 def _unpack(cursor: str | None) -> tuple[int, str | None]:
@@ -326,6 +355,51 @@ def _page(body: dict, skip: int, api: str | None, limit: int, noun: str) -> dict
         return {noun: rows, **({"next_cursor": nxt} if nxt else {})}
     more = f"{len(rows) - n} more {noun} on this page not shown: pass next_cursor back as cursor"
     return {noun: rows[:n], "more": more, "next_cursor": f"{skip + n}:{api or ''}"}
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", text.lower())
+
+
+def _whole_sport(row: dict) -> str:
+    """The key of a name's whole sport, as the odds tools take it: Ice Hockey is ice_hockey."""
+    return "_".join(_words(row["group"]))
+
+
+def _find_sports(rows: list[dict], search: str, limit: int) -> dict:
+    """The sports list, searched. A competition goes by several names, and its competition key reads them all, so that
+    key stands for them. First the competitions whose own name has the words, then those found by another of their names,
+    then the names several competitions share."""
+    whole, words = {_whole_sport(row) for row in rows}, _words(search)
+    if not words:
+        note = "Each key reads the whole sport. Search for one, or for a competition's name, to list competitions."
+        return {"sports": sorted(whole), "note": note}
+    sport = "soccer" if words == ["football"] else "_".join(words)
+
+    def hit(row: dict) -> bool:
+        if sport in whole:
+            return _whole_sport(row) == sport
+        name = _words(f"{row['key']} {row['title']}")
+        # One or two letters are a word of their own (serie a); longer ones may be the start of one.
+        found = [any(n == word if len(word) < 3 else n.startswith(word) for n in name) for word in words]
+        return all(has or (word == "football" and "soccer" in name) for word, has in zip(words, found, strict=True))
+
+    by_key, found = {row["key"]: row for row in rows}, {}
+    for row in filter(hit, rows):
+        own, shared = by_key.get(row.get("competition_key") or row["key"], row), not row.get("competition_key")
+        entry = {"key": own["key"], "title": own["title"], **({"shared": True} if shared else {})}
+        found[own["key"]] = (2 if shared else 0 if hit(own) else 1, entry)
+    markets = {key for row in rows if (row.get("competition_key") or row["key"]) in found for key in row["markets"]}
+    names = [entry for _, entry in sorted(found.values(), key=lambda ranked: ranked[0])]
+    out: dict[str, Any] = {"sport": sport} if sport in whole else {}  # that key reads them all
+    out["competitions"] = names[: _fit(names, limit)]
+    if left := len(names) - len(out["competitions"]):
+        out["more"] = f"{left} more not shown: add a word, such as the country"
+    if not names:
+        out["note"] = "No competition's name has all these words: try fewer, or leave search out to list the sports."
+    if markets:  # none abroad, where there is no matched board
+        out["matched_markets"] = sorted(markets)
+    return out
 
 
 def _explain(err: Exception, tool: _OddsRelayTool) -> dict:

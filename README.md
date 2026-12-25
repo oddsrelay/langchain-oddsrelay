@@ -72,11 +72,11 @@ The agent finds the keys it needs, then calls `oddsrelay_odds`, which is priced 
 
 | Tool | Class | What it reads | Tokens |
 |---|---|---|---|
-| `oddsrelay_sports` | `OddsRelaySports` | Sport and competition keys, a page at a time | none |
+| `oddsrelay_sports` | `OddsRelaySports` | The sports or, with `search`, the competitions of a sport or of a name | none |
 | `oddsrelay_events` | `OddsRelayEvents` | The events of one sport, with their ids, a page at a time | none |
 | `oddsrelay_bookmakers` | `OddsRelayBookmakers` | Bookmaker and exchange keys | none |
 | `oddsrelay_odds` | `OddsRelayOdds` | A matched board (`standard`, `2up`, `dutching`, `each-way`, `extra-place` or `bog`) for one sport at the bookmakers you name | priced first, capped |
-| `oddsrelay_event_odds` | `OddsRelayEventOdds` | One event's prices at each bookmaker and exchange carrying it, narrowed to the bookmakers and markets you name | priced first, capped |
+| `oddsrelay_event_odds` | `OddsRelayEventOdds` | One event's prices, in play or not, at each bookmaker and exchange carrying it, or only at the bookmakers and in the markets you name | priced first, capped |
 
 `OddsRelayToolkit` makes all five with one key and one cap. Each one is a LangChain `BaseTool`, so it also runs on
 its own:
@@ -88,7 +88,8 @@ from langchain_oddsrelay import OddsRelayToolkit
 
 sports, events, bookmakers, odds, event_odds = OddsRelayToolkit().get_tools()
 
-print(sports.invoke({"limit": 20}))  # sport and competition keys
+print(sports.invoke({}))  # the sports
+print(sports.invoke({"search": "premier league"}))  # competitions by name
 print(bookmakers.invoke({}))  # bookmaker and exchange keys
 print(odds.invoke({"type": "each-way", "sport": "horse_racing", "bookmakers": ["ladbrokes"], "limit": 3}))
 
@@ -98,15 +99,14 @@ print(event_odds.invoke({"id": page["events"][0]["id"], "markets": ["h2h"]}))
 
 ## Regions
 
-`oddsrelay_sports`, `oddsrelay_events` and `oddsrelay_event_odds` take `region`, one code a call, such as `uk` or
-`us`:
+`oddsrelay_sports`, `oddsrelay_events`, `oddsrelay_bookmakers` and `oddsrelay_event_odds` take `region`, one code a
+call, such as `uk` or `us`:
 
 ```python
 page = json.loads(events.invoke({"sport": "basketball", "region": "us", "limit": 5}))
-print(event_odds.invoke({"id": page["events"][0]["id"], "region": "us", "in_play": "include"}))
+print(event_odds.invoke({"id": page["events"][0]["id"], "region": "us", "markets": ["h2h"]}))
 ```
 
-- `in_play` set to `include` also reads an event that is in play; left out, such an event is not found.
 - The matched boards and the exchanges are served for `uk` only. `oddsrelay_odds` asked for another region comes back
   as a tool error with the code `product_not_in_region`.
 - With `region` left out the API reads `uk` when that is your account's home region. With another home region the
@@ -140,16 +140,20 @@ each. To bound a run, also limit how many calls the agent makes, for example wit
 Every reply from these two tools carries `tokens`: what the call cost and what is left. The price of an
 `oddsrelay_odds` call is set by its board and, on `standard` and `dutching`, by the sport, bookmakers, exchanges and
 markets it names. The kick-off window never changes it, and nor does cutting the reply to `limit` rows. When a call is
-refused over the cap, the tool error says which of these can bring the price down. `oddsrelay_event_odds` is priced as
-the whole event, whichever bookmakers and markets you name, and it needs a key that can read raw odds.
+refused over the cap, the tool error says which of these can bring the price down. An `oddsrelay_event_odds` call costs
+less the fewer bookmakers and markets it names, and it needs a key that can read raw odds.
 
 ## Replies
 
 Replies are compact JSON. Long lists are cut to `limit` rows (each tool has its own default) and to a size an agent
 can read in one go, with a `more` note saying how many rows were left out and what to change to see them. On the two
-tools that spend tokens, seeing them is a new call, charged again.
-`oddsrelay_sports` and `oddsrelay_events` return `next_cursor`, which the agent passes back as `cursor`. A page cut
-short goes on from the first row not shown.
+tools that spend tokens, seeing them is a new call, charged again. A row too long for the space left is passed over, so
+the shorter ones after it are still shown.
+`oddsrelay_events` returns `next_cursor`, which the agent passes back as `cursor`. A page cut short goes on from the
+first row not shown.
+
+A competition can go by several names. `oddsrelay_sports` answers with the key that reads them all, and marks a name that
+several competitions share with `"shared": true`.
 
 Each call makes a fresh client, so a repeated call is priced and charged again.
 

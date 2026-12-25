@@ -24,6 +24,7 @@ from ..stub import KEY, by_path, fixture
 
 ODDS = {"type": "standard", "sport": "tennis", "bookmakers": ["ladbrokes", "william_hill"]}
 EVENT = {"id": "or_evt_da71d5873e85"}
+BY_ID = {"quote": "true", "eventIds": EVENT["id"], "inPlay": "include", "limit": "1"}
 
 
 def q(req) -> dict:
@@ -47,7 +48,7 @@ def call(tool, args) -> tuple[dict, str]:
     "tool, args, sent, hint",
     [
         (OddsRelayOdds, ODDS, {"quote": "true", "sports": "tennis", "bookmakers": "ladbrokes,william_hill"}, "fewer"),
-        (OddsRelayEventOdds, {**EVENT, "bookmakers": ["bet600"]}, {"quote": "true"}, "priced whole"),
+        (OddsRelayEventOdds, {**EVENT, "bookmakers": ["bet600"]}, {**BY_ID, "bookmakers": "bet600"}, "fewer"),
     ],
 )
 def test_a_spending_call_is_priced_first_and_refused_above_the_cap(opener, tool, args, sent, hint):
@@ -123,7 +124,7 @@ def test_the_key_never_reaches_a_reply_an_error_or_a_repr(opener):
     echoed = {"meta": {}, "data": [{"key": KEY}]}
     for route in (lambda u: (400, echo, {}), lambda u: by_path(u) if "quote=true" in u.query else (200, echoed, {})):
         opener.route = route
-        for tool, args in [(OddsRelaySports(api_key=KEY), {}), (OddsRelayOdds(api_key=KEY), ODDS)]:
+        for tool, args in [(OddsRelayEvents(api_key=KEY), {"sport": "tennis"}), (OddsRelayOdds(api_key=KEY), ODDS)]:
             msg = tool.invoke(ToolCall(name=tool.name, args=args, id="1", type="tool_call"))
             assert KEY not in msg.content and "[hidden]" in msg.content
             assert KEY not in repr(tool)
@@ -141,33 +142,79 @@ def test_a_missing_or_empty_key_fails_when_the_tool_is_made(monkeypatch):
     assert OddsRelayOdds().api_key.get_secret_value() == KEY  # stripped, as the client strips it
 
 
-def test_event_odds_narrows_the_reply_to_the_named_bookmakers_and_markets(opener):
-    body, status = call(OddsRelayEventOdds(api_key=KEY), {**EVENT, "bookmakers": ["betgoodwin"], "markets": ["h2h"]})
-    assert status == "success"
-    assert [b["key"] for b in body["bookmakers"]] == ["betgoodwin"]
-    assert [m["key"] for m in body["bookmakers"][0]["markets"]] == ["h2h"]
-    assert all({"bookmakers", "markets"}.isdisjoint(q(r)) for r in opener.requests)  # the route takes neither
-    body, _ = call(OddsRelayEventOdds(api_key=KEY), {**EVENT, "limit": 1})
-    assert len(body["bookmakers"]) == 1 and body["more"].startswith("1 more bookmakers not shown")
-    assert body["more"].endswith("(a new call, charged again)")
+def test_event_odds_pays_only_for_the_named_bookmakers_and_markets(opener):
+    named = {"bookmakers": ["bet600", "betgoodwin"], "markets": ["h2h"], "region": "us"}
+    body, status = call(OddsRelayEventOdds(api_key=KEY), {**EVENT, **named})
+    assert status == "success" and body["home_team"] == "Natsuki Yoshimoto"
+    assert [b["key"] for b in body["bookmakers"]] == ["bet600", "betgoodwin"] and "more" not in body
+    sent = {**BY_ID, "bookmakers": "bet600,betgoodwin", "markets": "h2h", "region": "us"}
+    assert [q(r) for r in opener.requests] == [sent, {k: v for k, v in sent.items() if k != "quote"}]
+    assert {urllib.parse.urlsplit(r.full_url).path for r in opener.requests} == {"/v2/odds/raw"}
 
 
-def test_event_odds_leaves_out_venues_with_none_of_the_named_markets(opener):
-    event = fixture("v2-odds-event.json")
-    bet600, betgoodwin = event["bookmakers"]
-    event["bookmakers"] = [{**bet600, "markets": bet600["markets"][:1]}] * 12 + [betgoodwin]  # 12 with h2h only
-    opener.route = lambda u: by_path(u) if "quote=true" in u.query else (200, event, {})
-    body, status = call(OddsRelayEventOdds(api_key=KEY), {**EVENT, "markets": ["correct_score"]})
-    assert status == "success" and "more" not in body
-    assert [(b["key"], [m["key"] for m in b["markets"]]) for b in body["bookmakers"]] == [
-        ("betgoodwin", ["correct_score"])
+def test_event_odds_says_when_the_event_is_not_there(opener):
+    opener.route = lambda u: by_path(u) if "quote=true" in u.query else (200, {"meta": {}, "data": []}, {})
+    body, status = call(OddsRelayEventOdds(api_key=KEY), EVENT)
+    assert status == "success" and body["bookmakers"] == [] and body["note"].startswith("Not on the board now")
+
+
+def rows_of(tool, args, opener, rows: list) -> dict:
+    """The reply when the API's own has these rows: events, or the bookmakers of one event."""
+    data = [{"id": "e", "bookmakers": rows}] if isinstance(tool, OddsRelayEventOdds) else rows
+    opener.route = lambda u: by_path(u) if "quote=true" in u.query else (200, {"meta": {}, "data": data}, {})
+    return call(tool, args)[0]
+
+
+def test_a_long_row_never_hides_the_ones_after_it(opener):
+    long = {"event_id": "long", "markets": [{"key": "h2h", "note": "x" * 29_000}]}
+    rows = [{"event_id": "a", "markets": [{"note": "x" * 2_000}]}, long, *({"event_id": f"b{i}"} for i in range(20))]
+    body = rows_of(OddsRelayOdds(api_key=KEY), ODDS, opener, rows)
+    assert [e["event_id"] for e in body["events"]] == ["a", *(f"b{i}" for i in range(20))]
+    assert body["more"].startswith("1 more events not shown, to keep the reply short: narrow the filters")
+    body = rows_of(OddsRelayOdds(api_key=KEY), {**ODDS, "limit": 3}, opener, rows)
+    assert len(body["events"]) == 3 and body["more"].startswith("19 more events not shown: raise limit (up to 100)")
+
+
+def test_a_row_longer_than_a_whole_reply_shows_what_fits(opener):
+    markets = [{"key": f"m{i}", "outcomes": [{"name": "x" * 90, "price": 2.0}] * 40} for i in range(50)]
+    body = rows_of(OddsRelayEventOdds(api_key=KEY), EVENT, opener, [{"key": "bet600", "markets": markets}])
+    [book] = body["bookmakers"]
+    assert 1 < len(book["markets"]) < 50 and book["more"].startswith(f"{50 - len(book['markets'])} more markets")
+    assert len(json.dumps(body)) < 33_000
+
+
+SPORTS = [
+    ("soccer", "soccer_england_premier_league", "England Premier League", "soccer_england_premier_league"),
+    ("soccer", "soccer_epl", "EPL", "soccer_england_premier_league"),
+    ("soccer", "soccer_premier_league", "Premier League", None),
+    ("ice hockey", "ice_hockey_nhl", "NHL", "ice_hockey_nhl"),
+]
+
+
+def test_sports_lists_the_sports_and_finds_competitions_by_words(opener):
+    rows = [
+        {"key": key, "group": group.title(), "title": title, "competition_key": own, "markets": ["h2h"]}
+        for group, key, title, own in SPORTS
     ]
+    pages = {None: (rows[:2], "P2"), "P2": (rows[2:], None)}
 
+    def route(u):
+        data, following = pages[dict(urllib.parse.parse_qsl(u.query)).get("cursor")]
+        return 200, {"meta": {"next_cursor": following}, "data": data}, {}
 
-def test_event_odds_takes_a_region_and_in_play(opener):
-    body, status = call(OddsRelayEventOdds(api_key=KEY), {**EVENT, "region": "us", "in_play": "include"})
-    assert status == "success"
-    assert all((q(r)["region"], q(r)["inPlay"]) == ("us", "include") for r in opener.requests)  # the quote too
+    opener.route = route
+    tool = OddsRelaySports(api_key=KEY)
+    assert call(tool, {})[0]["sports"] == ["ice_hockey", "soccer"]
+    found = call(tool, {"search": "Premier League"})[0]
+    assert found["competitions"] == [
+        {"key": "soccer_england_premier_league", "title": "England Premier League"},
+        {"key": "soccer_premier_league", "title": "Premier League", "shared": True},
+    ]
+    assert found["matched_markets"] == ["h2h"] and "sport" not in found
+    assert call(tool, {"search": "epl"})[0]["competitions"][0]["key"] == "soccer_england_premier_league"
+    football = call(tool, {"search": "football", "limit": 1})[0]
+    assert football["sport"] == "soccer" and football["more"].startswith("1 more")
+    assert "note" in call(tool, {"search": "curling"})[0]
 
 
 @pytest.mark.parametrize(
@@ -196,8 +243,7 @@ def test_empty_filter_lists_mean_no_filter(opener):
 def test_a_plain_string_goes_to_the_first_argument(opener):
     assert json.loads(OddsRelayEvents(api_key=KEY).invoke("tennis"))["events"]
     assert q(opener.requests[-1])["sport"] == "tennis"
-    assert json.loads(OddsRelaySports(api_key=KEY).invoke("uk"))["sports"]
-    assert q(opener.requests[-1])["region"] == "uk"
+    assert json.loads(OddsRelaySports(api_key=KEY).invoke("american football"))["sport"] == "american_football"
 
 
 def test_handle_tool_error_takes_langchains_other_forms(opener):

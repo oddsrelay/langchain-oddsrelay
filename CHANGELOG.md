@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.2 (2026-12-25)
+
+- `oddsrelay_event_odds` costs less when bookmakers or markets are named: it asks the raw board for that one event, so
+  only what you name is priced. Before, it paid for the whole event and dropped the rest. It now always reads an event
+  that is in play, so `in_play` is gone, and ignored in a call that still sends it.
+- `oddsrelay_sports` finds a competition by its words (`search`), where an agent had to read a long list a page at a time.
+  It answers with the key that reads every name a competition goes by, and lists the sports when `search` is left out.
+- A row too long for the space left in a reply is passed over. Before, the reply stopped there and hid the shorter rows
+  after it, already paid for. A row longer than a whole reply shows as many of its markets as fit.
+- `oddsrelay_odds` and `oddsrelay_event_odds` show as many rows as fit, up to 100, unless `limit` says otherwise: the
+  tokens are spent whether or not a row is shown.
+- `oddsrelay_bookmakers` takes `region`.
+
 ## 0.1.1 (2026-11-18)
 
 - `oddsrelay_event_odds` takes `in_play`, so an agent can read an event that is in play.

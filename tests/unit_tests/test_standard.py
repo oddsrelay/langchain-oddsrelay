@@ -22,7 +22,7 @@ class _Key:
 
 class TestSports(_Key, ToolsUnitTests):
     tool_constructor = OddsRelaySports
-    tool_invoke_params_example = {"limit": 5}
+    tool_invoke_params_example = {"search": "football"}
 
 
 class TestEvents(_Key, ToolsUnitTests):

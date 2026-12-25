@@ -47,7 +47,7 @@ def _event_on_the_board() -> str:
 
 class TestSports(_Replies, ToolsIntegrationTests):
     tool_constructor = OddsRelaySports
-    tool_invoke_params_example = {"limit": 5}
+    tool_invoke_params_example = {"search": "football", "limit": 5}
 
 
 class TestEvents(_Replies, ToolsIntegrationTests):

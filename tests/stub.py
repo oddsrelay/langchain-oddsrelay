@@ -17,7 +17,7 @@ ROUTES = {  # path prefix -> the fixture a 200 carries; the first match wins
     "/v2/sports": "v2-sports.page.json",
     "/v2/events": "v2-events.page.json",
     "/v2/bookmakers": "v2-bookmakers.json",
-    "/v2/odds/event/": "v2-odds-event.json",
+    "/v2/odds/raw": "v2-odds-raw.page.json",
     "/v2/odds/": "v2-odds-standard.json",
 }
 
@@ -30,6 +30,8 @@ def by_path(url: urllib.parse.SplitResult) -> tuple[int, dict, dict]:
     """The default replies: the quote for quote=true, else the path's fixture with its token headers."""
     if "quote=true" in url.query:
         return 200, fixture("quote.json"), {}
+    if url.path == "/v2/sports" and "cursor=" in url.query:  # the example is the first of several pages: end after it
+        return 200, {"meta": {}, "data": []}, {}
     for prefix, name in ROUTES.items():
         if url.path.startswith(prefix):
             return 200, fixture(name), {"X-Tokens-Cost": "12", "X-Tokens-Remaining": "988"}
