@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from langchain_core.messages import ToolCall
+from pydantic import ValidationError
 
 import langchain_oddsrelay
 from langchain_oddsrelay import (
@@ -244,6 +245,14 @@ def test_a_plain_string_goes_to_the_first_argument(opener):
     assert json.loads(OddsRelayEvents(api_key=KEY).invoke("tennis"))["events"]
     assert q(opener.requests[-1])["sport"] == "tennis"
     assert json.loads(OddsRelaySports(api_key=KEY).invoke("american football"))["sport"] == "american_football"
+
+
+def test_a_key_with_an_accent_is_taken_and_two_in_one_are_not(opener):
+    for key in ("soccer_süper_lig", "rugby_union_rugby_à_xv_premiership_anglaise"):
+        assert call(OddsRelayEvents(api_key=KEY), {"sport": key})[1] == "success"
+        assert q(opener.requests[-1])["sport"] == key
+    with pytest.raises(ValidationError):
+        call(OddsRelayEvents(api_key=KEY), {"sport": "soccer,tennis"})
 
 
 def test_handle_tool_error_takes_langchains_other_forms(opener):

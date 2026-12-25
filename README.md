@@ -112,8 +112,9 @@ print(event_odds.invoke({"id": page["events"][0]["id"], "region": "us", "markets
 
 - The matched boards and the exchanges are served for `uk` only. `oddsrelay_odds` asked for another region comes back
   as a tool error with the code `product_not_in_region`.
-- With `region` left out the API reads `uk` when that is your account's home region. With another home region the
-  tool error's code is `region_required`, and its message names a region the key reads, so the agent can call again.
+- With `region` left out, the three tools that cost nothing read `uk`. The two that spend tokens do so when your key
+  covers `uk`. If it does not, the tool error's code is `region_required`, and its message names a region the key reads,
+  so the agent can call again.
 - These tools read one region a call and do not read the whole raw board or historical odds: for those, use the
   [`oddsrelay`](https://pypi.org/project/oddsrelay/) client.
 
@@ -143,8 +144,8 @@ each. To bound a run, also limit how many calls the agent makes, for example wit
 Every reply from these two tools carries `tokens`: what the call cost and what is left. The price of an
 `oddsrelay_odds` call is set by its board and, on `standard` and `dutching`, by the sport, bookmakers, exchanges and
 markets it names. The kick-off window never changes it, and nor does cutting the reply to `limit` rows. When a call is
-refused over the cap, the tool error says which of these can bring the price down. An `oddsrelay_event_odds` call costs
-less the fewer bookmakers and markets it names, and it needs a key that can read raw odds.
+refused over the cap, the tool error says which of these can bring the price down. An `oddsrelay_event_odds` call usually
+costs less the fewer bookmakers and markets it names, and it needs a key that can read raw odds.
 
 ## Replies
 

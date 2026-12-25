@@ -32,9 +32,9 @@ DEFAULT_MAX_TOKENS = 500  # the cap when the developer sets no max_tokens: a cal
 REPLY_BUDGET = 30_000  # characters of rows per reply, so one reply fits in an agent's context
 NO_KEY = "Set ODDSRELAY_KEY to your OddsRelay API key, or pass api_key."
 
-# Every key the API hands out (sports, venues, markets, events) fits this, and a comma never does, so one value
-# stays one value.
-Key = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_.-]+$")]
+# Every key the API hands out (sports, venues, markets, events) fits this, soccer_süper_lig too, and a comma never
+# does, so one value stays one value.
+Key = Annotated[str, StringConstraints(pattern=r"^[^\s,A-Z]+$")]
 
 
 def _checked(key: SecretStr) -> SecretStr:
@@ -239,11 +239,11 @@ class OddsRelayEventOdds(_SpendingTool):
     name: str = "oddsrelay_event_odds"
     description: str = (
         "Reads one event's prices, in play or not, at each bookmaker and exchange carrying it. Naming the bookmakers "
-        "and markets you want lowers the price. Needs a key that can read raw odds. Spends tokens: priced first, and "
-        "refused when the price is above this tool's cap."
+        "and markets you want usually lowers the price. Needs a key that can read raw odds. Spends tokens: priced "
+        "first, and refused when the price is above this tool's cap."
     )
     args_schema: type[BaseModel] = _EventOddsInput
-    narrow: ClassVar[str] = "Naming fewer bookmakers or markets lowers the price."
+    narrow: ClassVar[str] = "Naming fewer bookmakers or markets usually lowers the price."
 
     def _read(self, client: OddsRelay, a: _EventOddsInput) -> dict:
         # The raw board, asked for this one event: the event's own route takes no filter, so it charges for every bookmaker
