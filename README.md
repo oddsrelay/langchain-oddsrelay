@@ -1,10 +1,13 @@
 # langchain-oddsrelay
 
-LangChain tools for the OddsRelay API, built on the [`oddsrelay`](https://pypi.org/project/oddsrelay/) Python client.
-They give an agent read access to matched boards, one event's prices, and the sport, event and bookmaker keys behind
-them: UK and Irish bookmakers matched to exchange lay prices, and events and prices from the bookmakers of the UK &
-Ireland and more regions. Nothing writes. Every call that spends tokens is priced first and refused above a cap you set in code, and the
-refusal tells the agent the price.
+LangChain tools for sports betting odds: the OddsRelay odds API for your agent, built on the
+[`oddsrelay`](https://pypi.org/project/oddsrelay/) Python client. They give an agent read access to matched boards, one
+event's prices, and the sport, event and bookmaker keys behind them: UK and Irish bookmakers matched to exchange lay
+prices, and events and prices from the bookmakers of the UK & Ireland and more regions. Nothing writes. Every call that
+spends tokens is priced first and refused above a cap you set in code, and the refusal tells the agent the price.
+
+Use them for an assistant that answers with football, horse racing, tennis or NBA odds, an odds comparison, an arbitrage
+finder, or an oddsmatcher for matched betting.
 
 This package is made by the OddsRelay team, who run the API it reads. API docs: https://oddsrelay.io/docs
 

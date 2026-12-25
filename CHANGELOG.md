@@ -12,6 +12,7 @@
 - `oddsrelay_odds` and `oddsrelay_event_odds` show as many rows as fit, up to 100, unless `limit` says otherwise: the
   tokens are spent whether or not a row is shown.
 - `oddsrelay_bookmakers` takes `region`.
+- The description and the README say in plain words what the tools read.
 
 ## 0.1.1 (2026-11-18)
 
