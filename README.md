@@ -112,9 +112,9 @@ print(event_odds.invoke({"id": page["events"][0]["id"], "region": "us", "markets
 
 - The matched boards and the exchanges are served for `uk` only. `oddsrelay_odds` asked for another region comes back
   as a tool error with the code `product_not_in_region`.
-- With `region` left out, the three tools that cost nothing read `uk`. The two that spend tokens do so when your key
-  covers `uk`. If it does not, the tool error's code is `region_required`, and its message names a region the key reads,
-  so the agent can call again.
+- With `region` left out, the three tools that cost nothing read `uk`. The two that spend tokens read it when `uk` is your
+  account's home region. With another home region the tool error's code is `region_required`, and its message names a
+  region the key reads, so the agent can call again.
 - These tools read one region a call and do not read the whole raw board or historical odds: for those, use the
   [`oddsrelay`](https://pypi.org/project/oddsrelay/) client.
 

@@ -4,12 +4,14 @@
 
 - `oddsrelay_event_odds` asks the raw board for that one event, so only the bookmakers and markets you name are priced.
   Before, it paid for the whole event and dropped the rest. Match odds alone now cost a fraction of a match with many
-  markets. A list of winners, such as a golf tournament's, can cost a little more with its market named than without. A
-  bookmaker the event's region does not have is now refused by name, at no cost, where it was ignored. An event in play
-  is always read, so `in_play` is gone, and ignored in a call that still sends it.
+  markets. A list of winners, such as a golf tournament's, can cost more with its market named than without.
+- What else changes in `oddsrelay_event_odds`: a bookmaker or market that the event's region does not have is refused by
+  name, at no cost, where it was ignored. An event that is not on the board gives a reply with no bookmakers and a note,
+  where it gave a tool error. An event in play is always read, so `in_play` is gone, and ignored in a call that still
+  sends it.
 - `oddsrelay_sports` finds a competition by its words (`search`), where an agent had to read a long list a page at a time.
   It answers with the key that reads every name a competition goes by. With `search` left out, `sports` is now a list of
-  the sports' keys as plain text, not a page of objects.
+  the sports' keys as plain text, not a page of objects. A plain string given to the tool is the search, not the region.
 - A row too long for the space left in a reply is passed over. Before, the reply stopped there and hid the shorter rows
   after it, already paid for. Where no row fits, the first is shown with as many of its markets as do.
 - A key with an accent, such as `soccer_süper_lig`, is taken. Before, it was refused.
