@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.3 (2026-12-26)
 
-- `oddsrelay_odds` says that leaving `markets` out costs far more on `standard` and `dutching`, and a call refused over
-  the cap asks for the markets by name.
+- An agent is told to name the markets it wants: `oddsrelay_odds` says that leaving `markets` out costs far more on
+  `standard` and `dutching`, and a call refused over the cap asks for the markets by name.
 
 ## 0.1.2 (2026-12-25)
 
