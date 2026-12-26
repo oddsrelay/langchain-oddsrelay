@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `oddsrelay_odds` says that leaving `markets` out costs far more on `standard` and `dutching`, and a call refused over
+  the cap asks for the markets by name.
+
 ## 0.1.2 (2026-12-25)
 
 - `oddsrelay_event_odds` asks the raw board for that one event, so only the bookmakers and markets you name are priced.

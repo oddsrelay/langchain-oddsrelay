@@ -184,7 +184,9 @@ class _OddsInput(BaseModel):
         default=None, max_length=4, description="Exchange keys; left out, every exchange on the board"
     )
     markets: list[Key] | None = Field(
-        default=None, max_length=20, description="Market keys such as h2h; left out, every market on the board"
+        default=None,
+        max_length=20,
+        description="Market keys such as h2h; left out, every market, which costs far more on standard and dutching",
     )
     commence_from: str | None = Field(default=None, description=_FROM)
     commence_to: str | None = Field(default=None, description=_TO)
@@ -204,8 +206,9 @@ class OddsRelayOdds(_SpendingTool):
     )
     args_schema: type[BaseModel] = _OddsInput
     narrow: ClassVar[str] = (
-        "On a standard or dutching board, naming fewer bookmakers, exchanges or markets can lower the price. The "
-        "other boards cost the same whatever the filters, and the kick-off window and limit never change a price."
+        "On a standard or dutching board, naming the markets you want, or fewer bookmakers or exchanges, can lower the "
+        "price. The other boards cost the same whatever the filters, and the kick-off window and limit never change a "
+        "price."
     )
 
     def _read(self, client: OddsRelay, a: _OddsInput) -> dict:
@@ -243,7 +246,7 @@ class OddsRelayEventOdds(_SpendingTool):
         "first, and refused when the price is above this tool's cap."
     )
     args_schema: type[BaseModel] = _EventOddsInput
-    narrow: ClassVar[str] = "Naming fewer bookmakers or markets usually lowers the price."
+    narrow: ClassVar[str] = "Naming the markets you want, or fewer bookmakers, usually lowers the price."
 
     def _read(self, client: OddsRelay, a: _EventOddsInput) -> dict:
         # The raw board, asked for this one event: the event's own route takes no filter, so it charges for every bookmaker

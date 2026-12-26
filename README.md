@@ -67,7 +67,7 @@ print(reply["messages"][-1].content)
 
 That question calls `oddsrelay_bookmakers`, which costs no tokens. Then ask:
 
-> Show the OddsRelay standard board for football at Ladbrokes and William Hill, first five events.
+> Show the OddsRelay standard board for football at Ladbrokes and William Hill, match odds only, first five events.
 
 The agent finds the keys it needs, then calls `oddsrelay_odds`, which is priced before it runs.
 
@@ -143,9 +143,10 @@ each. To bound a run, also limit how many calls the agent makes, for example wit
 
 Every reply from these two tools carries `tokens`: what the call cost and what is left. The price of an
 `oddsrelay_odds` call is set by its board and, on `standard` and `dutching`, by the sport, bookmakers, exchanges and
-markets it names. The kick-off window never changes it, and nor does cutting the reply to `limit` rows. When a call is
-refused over the cap, the tool error says which of these can bring the price down. An `oddsrelay_event_odds` call usually
-costs less the fewer bookmakers and markets it names, and it needs a key that can read raw odds.
+markets it names: a call that names no market pays for every market. The kick-off window never changes it, and nor does
+cutting the reply to `limit` rows. When a call is refused over the cap, the tool error says which of these can bring the
+price down. An `oddsrelay_event_odds` call usually costs less when it names the bookmakers and markets it wants, and it
+needs a key that can read raw odds.
 
 ## Replies
 
